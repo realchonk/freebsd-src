@@ -531,6 +531,90 @@ orphan_ext2_body()
 	rerun_silent "$img"
 }
 
+atf_test_case orphan_list_clear
+orphan_list_clear_head()
+{
+	atf_set descr "ext2: orphan list inode with no links is cleared"
+}
+
+orphan_list_clear_body()
+{
+	img=orphanlist.img
+	make_image "$img" -t ext2
+	populate_image "$img"
+	ino=$(debugfs -R 'stat /h.txt' "$img" 2>/dev/null |
+	    awk '/^Inode:/ { print $2; exit }')
+	atf_check test -n "$ino"
+
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "sif /h.txt links_count 0" "$img"
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "sif /h.txt dtime 0" "$img"
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R 'unlink h.txt' "$img"
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "ssv last_orphan $ino" "$img"
+
+	atf_check -s exit:1 -o save:fsck.log "$FSCK_EXT2FS" -y "$img"
+	atf_check -s exit:0 grep -Eq "CLEAR ORPHANED INODE I=$ino" \
+	    fsck.log
+	atf_check -s exit:0 -o save:sb.out -e ignore debugfs -R show_super_stats "$img"
+	atf_check -s exit:1 grep -q 'First orphan inode:' sb.out
+	oracle_verdict "$img"
+	rerun_silent "$img"
+}
+
+atf_test_case orphan_list_truncate
+orphan_list_truncate_head()
+{
+	atf_set descr "ext2: orphan list inode with links is truncated"
+}
+
+orphan_list_truncate_body()
+{
+	img=orphantrunc.img
+	make_image "$img" -t ext2
+	populate_image "$img"
+	ino=$(debugfs -R 'stat /h.txt' "$img" 2>/dev/null |
+	    awk '/^Inode:/ { print $2; exit }')
+	atf_check test -n "$ino"
+
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "sif /h.txt size 0" "$img"
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "sif /h.txt dtime 0" "$img"
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R "ssv last_orphan $ino" "$img"
+
+	atf_check -s exit:1 -o save:fsck.log "$FSCK_EXT2FS" -y "$img"
+	atf_check -s exit:0 grep -Eq "TRUNCATE ORPHANED INODE I=$ino" \
+	    fsck.log
+	atf_check -s exit:0 -o save:ino.out -e ignore debugfs -R "stat <$ino>" "$img"
+	atf_check -s exit:0 grep -Eq 'Size: 0' ino.out
+	oracle_verdict "$img"
+	rerun_silent "$img"
+}
+
+atf_test_case orphan_list_invalid
+orphan_list_invalid_head()
+{
+	atf_set descr "ext2: illegal orphan list head is cleared"
+}
+
+orphan_list_invalid_body()
+{
+	img=orphanbad.img
+	make_image "$img" -t ext2
+
+	atf_check -s exit:0 -o ignore -e ignore \
+	    debugfs -w -R 'ssv last_orphan 999999' "$img"
+	atf_check -s exit:5 -o save:fsck.log "$FSCK_EXT2FS" -y "$img"
+	atf_check -s exit:0 grep -Eq 'ILLEGAL ORPHAN INODE' fsck.log
+	atf_check -s exit:0 -o save:sb.out -e ignore debugfs -R show_super_stats "$img"
+	atf_check -s exit:1 grep -q 'First orphan inode:' sb.out
+	oracle_verdict "$img"
+}
+
 atf_test_case preen_ext2
 preen_ext2_head() { atf_set descr "ext2: preen salvages a wrong link count"; }
 
@@ -1051,6 +1135,9 @@ atf_init_test_cases()
 	atf_add_test_case freecounts_ext4
 	atf_add_test_case lostfound_ext4
 	atf_add_test_case orphan_ext2
+	atf_add_test_case orphan_list_clear
+	atf_add_test_case orphan_list_truncate
+	atf_add_test_case orphan_list_invalid
 	atf_add_test_case preen_ext2
 	atf_add_test_case clean_4k_ext2
 	atf_add_test_case clean_4k_ext4
