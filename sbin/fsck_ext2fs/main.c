@@ -164,6 +164,7 @@ checkfilesys(const char *filesys)
 
 	printf("** Last Mounted %s\n", disk.d_fs.e2fs_fsmnt);
 	journal_check();
+	orphan_check();
 	pass1();
 	pass2();
 	pass3();

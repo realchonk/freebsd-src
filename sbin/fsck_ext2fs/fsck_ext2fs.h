@@ -209,6 +209,7 @@ int	openfilesys(const char *);
 int	readsb(void);
 int	setup(const char *);
 void	journal_check(void);
+void	orphan_check(void);
 
 /*
  * fsutil.c
